@@ -1,0 +1,5 @@
+# Secret keys
+backend/.env
+
+# Node.js dependencies
+backend/node_modules/
