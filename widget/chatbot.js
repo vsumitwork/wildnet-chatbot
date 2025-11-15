@@ -2,8 +2,8 @@
 
 (function(){
   // --- 1. CONFIGURATION ---
-  const API_CHAT = "http://localhost:5000/chat";
-  const API_LEAD = "http://localhost:5000/lead";
+  const API_CHAT = "https://wildnet-backend.onrender.com/chat";
+  const API_LEAD = "https://wildnet-backend.onrender.com/lead";
 
   // --- 2. WIDGET STATE (NEW) ---
   let chatState = "chatting"; // "chatting" or "capturingLead"
