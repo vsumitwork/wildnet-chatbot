@@ -23,10 +23,28 @@ const pinecone = new Pinecone({
 const index = pinecone.index(process.env.PINECONE_INDEX);
 
 // --- MongoDB Client ---
-const mongo = new MongoClient(process.env.MONGODB_URI);
-await mongo.connect();
-const leadsCollection = mongo.db().collection("leads");
-console.log("Connected to MongoDB!");
+// Connect in the background so a DB outage/misconfig can NEVER crash the
+// server at startup (which would make Render's deploy fail with status 1).
+// An explicit DB name is passed so it works even when MONGODB_URI has no
+// database in the path (the default Atlas connection string omits it).
+const DB_NAME = process.env.MONGODB_DB || "wildnet";
+let db = null;
+
+async function connectMongo() {
+  try {
+    const mongo = new MongoClient(process.env.MONGODB_URI);
+    await mongo.connect();
+    db = mongo.db(DB_NAME);
+    console.log("Connected to MongoDB!");
+  } catch (err) {
+    console.error("MongoDB connection failed, retrying in 5s:", err.message);
+    setTimeout(connectMongo, 5000);
+  }
+}
+connectMongo();
+
+// --- Health check (Render pings this to confirm the service is up) ---
+app.get("/", (_req, res) => res.json({ status: "ok" }));
 
 // --- ⬇️⬇️ THIS PROMPT IS THE FIX ⬇️⬇️ ---
 const SYSTEM_PROMPT = `You are the "Wildnet Edge Assistant," a professional and helpful AI agent.
@@ -82,15 +100,20 @@ app.post("/chat", async (req, res) => {
 
     const reply = chatRes.choices[0].message.content;
 
-    // 4) store minimal chat log
-    const doc = {
-      sessionId,
-      pageUrl,
-      question: message,
-      reply,
-      createdAt: new Date(),
-    };
-    await mongo.db().collection("chats").insertOne(doc);
+    // 4) store minimal chat log (best-effort — never let logging break the reply)
+    if (db) {
+      try {
+        await db.collection("chats").insertOne({
+          sessionId,
+          pageUrl,
+          question: message,
+          reply,
+          createdAt: new Date(),
+        });
+      } catch (logErr) {
+        console.error("Failed to log chat:", logErr.message);
+      }
+    }
 
     return res.json({ reply });
   } catch (err) {
@@ -104,6 +127,7 @@ app.post("/lead", async (req, res) => {
   try {
     const { name, email, phone, sessionId, pageUrl } = req.body;
     if (!email) return res.status(400).json({ error: "email required" });
+    if (!db) return res.status(503).json({ error: "database unavailable, try again shortly" });
     const lead = {
       name,
       email,
@@ -112,7 +136,7 @@ app.post("/lead", async (req, res) => {
       pageUrl,
       createdAt: new Date(),
     };
-    await leadsCollection.insertOne(lead);
+    await db.collection("leads").insertOne(lead);
     res.json({ ok: true });
   } catch (e) {
     console.error(e);
