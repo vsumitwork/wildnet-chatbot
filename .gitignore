@@ -1,5 +1,20 @@
-# Secret keys
+# Secret keys / environment
 backend/.env
+scraper/.env
+.env
 
 # Node.js dependencies
 backend/node_modules/
+
+# Python
+scraper/__pycache__/
+scraper/venv/
+scraper/.venv/
+__pycache__/
+*.pyc
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
