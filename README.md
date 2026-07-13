@@ -30,7 +30,8 @@ Drop a single `<script>` tag on any page and a floating chat bubble appears in t
 | **Vector DB** | [Pinecone](https://www.pinecone.io) (serverless, AWS `us-east-1`) | Stores & searches the knowledge base |
 | **Database** | [MongoDB](https://www.mongodb.com) (Atlas) | Stores chat logs and captured leads |
 | **Data pipeline** | Python (BeautifulSoup, python-docx) | Scrapes the website + brand docs and embeds them |
-| **Hosting** | [Render](https://render.com) | Runs the backend (`wildnet-backend.onrender.com`) |
+| **Backend hosting** | [Render](https://render.com) | Runs the Express backend (`wildnet-backend.onrender.com`) |
+| **Frontend hosting** | [Vercel](https://vercel.com) | Serves the static widget (`chatbot.js`) |
 
 ---
 
@@ -142,11 +143,13 @@ Open `widget/index.html` in a browser. The chat bubble appears in the bottom-rig
 
 ## 🌐 Embedding on a Website
 
-Add one line to any page — the widget builds its own styles and markup:
+The static widget (`widget/chatbot.js`) is deployed on **Vercel**. To embed it, add one line to any page — the widget builds its own styles and markup:
 
 ```html
-<script src="https://your-host.com/chatbot.js" defer></script>
+<script src="https://your-vercel-deployment.vercel.app/chatbot.js" defer></script>
 ```
+
+> **Deployment split:** the frontend widget is hosted on Vercel, and it calls the Express backend hosted on Render (`wildnet-backend.onrender.com`).
 
 ---
 
