@@ -4,14 +4,62 @@ import express from "express";
 import bodyParser from "body-parser";
 import dotenv from "dotenv";
 import cors from "cors";
+import rateLimit from "express-rate-limit";
 import { OpenAI } from "openai";
 import { Pinecone } from "@pinecone-database/pinecone";
 import { MongoClient } from "mongodb";
 
 dotenv.config();
 const app = express();
-app.use(bodyParser.json());
-app.use(cors());
+
+// Render runs the app behind a proxy; trust it so rate limiting and logging
+// see the real visitor IP (from X-Forwarded-For) instead of the proxy's.
+app.set("trust proxy", 1);
+
+// Reject oversized bodies early so nobody can POST a huge payload.
+app.use(bodyParser.json({ limit: "10kb" }));
+
+// --- CORS allowlist ---
+// Only these origins may call the API from a browser. Set ALLOWED_ORIGINS in
+// the environment (comma-separated) to change it without editing code.
+const ALLOWED_ORIGINS = (
+  process.env.ALLOWED_ORIGINS ||
+  "https://wildnetedge.com,https://www.wildnetedge.com,https://wildnet-chatbot.vercel.app,http://localhost:3000"
+)
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Allow non-browser tools (curl, health checks) that send no Origin,
+      // and any origin on the allowlist. Everything else is blocked.
+      if (!origin || ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+      return callback(new Error("Not allowed by CORS"));
+    },
+  })
+);
+
+// --- Rate limiters (protect against API abuse / cost draining) ---
+// Each visitor IP gets a limited number of chat/lead requests per window.
+const chatLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 10, // max 10 chat messages per IP per minute
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { reply: "You're sending messages too quickly. Please wait a moment and try again." },
+});
+
+const leadLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 20, // max 20 lead submissions per IP per hour
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many submissions. Please try again later." },
+});
+
+const MAX_MESSAGE_LENGTH = 1000;
 
 // --- OpenAI Client ---
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
@@ -64,10 +112,15 @@ Your tone should be friendly, confident, and conversational.
 
 
 // --- /chat Endpoint ---
-app.post("/chat", async (req, res) => {
+app.post("/chat", chatLimiter, async (req, res) => {
   try {
     const { message, sessionId, pageUrl } = req.body;
-    if (!message) return res.status(400).json({ error: "message required" });
+    if (!message || typeof message !== "string" || !message.trim()) {
+      return res.status(400).json({ error: "message required" });
+    }
+    if (message.length > MAX_MESSAGE_LENGTH) {
+      return res.status(400).json({ error: "message too long" });
+    }
 
     // 1) create embedding for query
     const embRes = await openai.embeddings.create({
@@ -123,7 +176,7 @@ app.post("/chat", async (req, res) => {
 });
 
 // --- /lead Endpoint ---
-app.post("/lead", async (req, res) => {
+app.post("/lead", leadLimiter, async (req, res) => {
   try {
     const { name, email, phone, sessionId, pageUrl } = req.body;
     if (!email) return res.status(400).json({ error: "email required" });

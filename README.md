@@ -4,7 +4,38 @@ An embeddable AI chat widget for the [Wildnet Edge](https://wildnetedge.com) web
 
 Drop a single `<script>` tag on any page and a floating chat bubble appears in the bottom-right corner.
 
-![Chat widget preview](https://img.shields.io/badge/status-live-brightgreen) ![Node](https://img.shields.io/badge/node-Express%205-green) ![OpenAI](https://img.shields.io/badge/AI-GPT--4o-blue)
+![Status](https://img.shields.io/badge/status-live-brightgreen) ![Node](https://img.shields.io/badge/node-Express%205-green) ![OpenAI](https://img.shields.io/badge/AI-GPT--4o-blue)
+
+---
+
+## 📸 Demo
+
+**The widget — collapsed bubble and open chat window:**
+
+<p align="center">
+  <img src="screenshots/widget-bubble.png" alt="Collapsed chat bubble" width="180" />
+  &nbsp;&nbsp;
+  <img src="screenshots/widget-open.png" alt="Open chat window" width="300" />
+</p>
+
+**Answering a question (RAG) and staying on-topic:**
+
+<p align="center">
+  <img src="screenshots/widget-answer.png" alt="Bot answering a question about services" width="320" />
+</p>
+
+**Automatic lead capture when a visitor asks about pricing:**
+
+<p align="center">
+  <img src="screenshots/lead-capture.png" alt="Bot capturing name and email" width="320" />
+</p>
+
+**Data stored in MongoDB — captured leads and full chat logs:**
+
+<p align="center">
+  <img src="screenshots/mongodb-leads.png" alt="Leads collection in MongoDB" width="420" />
+  <img src="screenshots/mongodb-chats.png" alt="Chats collection in MongoDB" width="420" />
+</p>
 
 ---
 
@@ -164,6 +195,24 @@ See [`backend/.env.example`](backend/.env.example). Never commit your real `.env
 | `PINECONE_API_KEY` | Pinecone API key |
 | `PINECONE_INDEX` | Pinecone index name (`wildnetedge-knowledge`) |
 | `MONGODB_URI` | MongoDB Atlas connection string |
+| `MONGODB_DB` | *(optional)* Database name (defaults to `wildnet`) |
+| `ALLOWED_ORIGINS` | *(optional)* Comma-separated list of origins allowed to call the API |
+
+> ⚠️ **All secrets live only in environment variables** — never in the code or in git. The real `.env` is gitignored, and the git history has been verified clean of keys. Set these values in the **Render dashboard → Environment**, not in a committed file.
+
+---
+
+## 🛡️ Security & Abuse Protection
+
+Because the API is public (anyone can see the widget), the backend defends against abuse and cost-draining:
+
+- **Rate limiting** (`express-rate-limit`): each visitor IP is capped at **10 chat messages/minute** and **20 lead submissions/hour**. Excess requests get `429 Too Many Requests` — so no one can spam your OpenAI credits.
+- **Message length cap**: chat messages over 1,000 characters are rejected, and request bodies over 10 KB are refused outright.
+- **CORS allowlist**: only approved origins (your website + Vercel app) may call the API from a browser. Configure via `ALLOWED_ORIGINS`.
+- **Input validation**: the `/chat` endpoint requires a non-empty string; `/lead` requires an email.
+- **No secrets in the repo**: all keys are environment variables; the DB connection never crashes the server on failure.
+
+**Recommended extra safeguard:** set a **monthly spending limit** on your [OpenAI billing page](https://platform.openai.com/account/limits) as a hard backstop.
 
 ---
 
